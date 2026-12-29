@@ -1,0 +1,14 @@
+{
+  "name": "duck-image-edit-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --import tsx server.ts",
+    "edit": "node --import tsx image-edit.ts"
+  },
+  "dependencies": {
+    "impersonated-fetch": "^0.1.5",
+    "playwright-core": "^1.63.0",
+    "tsx": "^4.23.15"
+  }
+}
