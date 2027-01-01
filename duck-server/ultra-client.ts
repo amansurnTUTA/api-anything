@@ -4,7 +4,7 @@ import { webcrypto } from "node:crypto";
 import { resolveFetch } from "./transport.js";
 import { CHAT_STATE_PATH, COOKIE_PATH } from "./config.js";
 
-const base = "https://duck.ai";
+const base = (process.env.DUCK_BASE || "https://duck.ai").replace(/\/+$/, "");
 process.env.API_ANYTHING_TLS = process.env.API_ANYTHING_TLS || "TLS_CHROME_122";
 const UA =
   process.env.DUCK_UA ??

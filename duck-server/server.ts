@@ -516,6 +516,27 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host || "localhost"}`);
 
     if (req.method === "GET" && url.pathname === "/health") {
+      const probe = url.searchParams.get("probe");
+      if (probe) {
+        const targets: Record<string, string> = {
+          duck: "https://duck.ai/",
+          ddg: "https://duckduckgo.com/duckchat/v1/status",
+          example: "https://example.com/",
+        };
+        const target = targets[probe];
+        if (!target) {
+          sendJson(res, 400, { ok: false, error: "unknown probe" });
+          return;
+        }
+        const t0 = Date.now();
+        try {
+          const r = await fetch(target, { signal: AbortSignal.timeout(12000) });
+          sendJson(res, 200, { ok: true, probe, url: target, status: r.status, ms: Date.now() - t0 });
+        } catch (e) {
+          sendJson(res, 200, { ok: false, probe, url: target, ms: Date.now() - t0, error: errorText(e) });
+        }
+        return;
+      }
       sendJson(res, 200, {
         ok: true,
         active: queue.activeCount,
