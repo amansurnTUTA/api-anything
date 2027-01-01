@@ -21,6 +21,12 @@ const cookieManager = new CookieManager({ headed: process.env.DUCK_HEADED === "1
 
 const log = (...args: unknown[]) => console.log(new Date().toISOString(), ...args);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+function errorText(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  const cause = (e as Error & { cause?: unknown }).cause;
+  const c = cause instanceof Error ? ` (${cause.message})` : cause ? ` (${String(cause)})` : "";
+  return e.message + c;
+}
 
 class HttpError extends Error {
   status: number;
@@ -159,7 +165,7 @@ async function executeEdit(job: Job, uploadPath: string, prompt: string, session
       log(`[job ${job.id}] cookies refreshed (${reason})`);
       return true;
     } catch (e) {
-      lastFailure = e instanceof Error ? e.message : String(e);
+      lastFailure = errorText(e);
       log(`[job ${job.id}] cookie refresh failed: ${lastFailure}`);
       return false;
     }
@@ -199,7 +205,7 @@ async function executeEdit(job: Job, uploadPath: string, prompt: string, session
           { cookies, chatState },
         );
       } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
+        const msg = errorText(e);
         lastFailure = msg;
         const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
         log(`[job ${job.id}] attempt ${attempt}/${MAX_ATTEMPTS} error ${elapsed}s: ${msg}`);
