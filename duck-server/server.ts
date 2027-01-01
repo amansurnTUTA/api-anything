@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { lookup } from "node:dns/promises";
+import { request as httpsRequest } from "node:https";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -525,6 +526,34 @@ const server = createServer(async (req, res) => {
           example: "https://example.com/",
           ip: "https://api.ipify.org/?format=json",
         };
+        const pins: Record<string, { host: string; ip: string; path: string }> = {
+          duckpin: { host: "duck.ai", ip: "20.204.244.192", path: "/" },
+          ddgpin: { host: "duckduckgo.com", ip: "20.204.244.192", path: "/duckchat/v1/status" },
+        };
+        const pin = pins[probe];
+        if (pin) {
+          const t0 = Date.now();
+          const result = await new Promise<Record<string, unknown>>((resolvePin) => {
+            const req = httpsRequest(
+              {
+                host: pin.host,
+                servername: pin.host,
+                path: pin.path,
+                timeout: 12000,
+                lookup: ((_h: string, _o: unknown, cb: (e: null, a: string, f: number) => void) => cb(null, pin.ip, 4)) as never,
+              },
+              (r) => {
+                r.resume();
+                resolvePin({ ok: true, probe, host: pin.host, ip: pin.ip, status: r.statusCode, ms: Date.now() - t0 });
+              },
+            );
+            req.on("timeout", () => req.destroy(new Error("timeout")));
+            req.on("error", (e) => resolvePin({ ok: false, probe, host: pin.host, ip: pin.ip, ms: Date.now() - t0, error: errorText(e) }));
+            req.end();
+          });
+          sendJson(res, 200, result);
+          return;
+        }
         const target = targets[probe];
         if (!target) {
           sendJson(res, 400, { ok: false, error: "unknown probe" });
