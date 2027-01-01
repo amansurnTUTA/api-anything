@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { lookup } from "node:dns/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -522,6 +523,7 @@ const server = createServer(async (req, res) => {
           duck: "https://duck.ai/",
           ddg: "https://duckduckgo.com/duckchat/v1/status",
           example: "https://example.com/",
+          ip: "https://api.ipify.org/?format=json",
         };
         const target = targets[probe];
         if (!target) {
@@ -529,11 +531,22 @@ const server = createServer(async (req, res) => {
           return;
         }
         const t0 = Date.now();
+        const host = new URL(target).hostname;
+        const dns = await lookup(host, { all: true }).catch((e) => errorText(e));
         try {
           const r = await fetch(target, { signal: AbortSignal.timeout(12000) });
-          sendJson(res, 200, { ok: true, probe, url: target, status: r.status, ms: Date.now() - t0 });
+          const body = await r.text();
+          sendJson(res, 200, {
+            ok: true,
+            probe,
+            url: target,
+            dns,
+            status: r.status,
+            ms: Date.now() - t0,
+            body: body.slice(0, 300),
+          });
         } catch (e) {
-          sendJson(res, 200, { ok: false, probe, url: target, ms: Date.now() - t0, error: errorText(e) });
+          sendJson(res, 200, { ok: false, probe, url: target, dns, ms: Date.now() - t0, error: errorText(e) });
         }
         return;
       }
