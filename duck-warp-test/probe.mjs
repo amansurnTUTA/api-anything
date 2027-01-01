@@ -48,7 +48,7 @@ function viaProxy(targetUrl, timeoutMs = 12000) {
         }
         if (body.length < 600) body += d.toString();
       });
-      const settle = () => finish({ ok: status > 0 && status < 500, status, body: body.slice(body.indexOf("\r\n\r\n") + 4, 200) });
+      const settle = () => finish({ ok: status > 0 && status < 500, status, body: body.slice(body.indexOf("\r\n\r\n") + 4, body.indexOf("\r\n\r\n") + 304) });
       ts.on("end", settle);
       ts.on("close", settle);
       ts.on("error", (e) => finish({ ok: status > 0 && status < 500, status, error: e.message }));
