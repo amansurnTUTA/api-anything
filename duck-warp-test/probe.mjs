@@ -35,7 +35,7 @@ function viaProxy(targetUrl, timeoutMs = 12000) {
         return;
       }
       const ts = tls.connect({ socket, servername: target.hostname }, () => {
-        ts.write(`GET ${target.pathname}${target.search} HTTP/1.1\r\nHost: ${target.host}\r\nUser-Agent: Mozilla/5.0\r\nConnection: close\r\n\r\n`);
+        ts.write(`GET ${target.pathname}${target.search} HTTP/1.1\r\nHost: ${target.host}\r\nUser-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36\r\nConnection: close\r\n\r\n`);
       });
       let first = true;
       let status = 0;
