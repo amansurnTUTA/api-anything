@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CookieManager } from "./cookie-manager.js";
 import { pinDuckHosts, pinnedStatus } from "./dns-pin.js";
+import { outlineStatus, startOutlineProxy } from "./outline.js";
 import { cleanupFile, saveUpload, toWebp } from "./media.js";
 import { duckChat, type ChatResult, type ChatState } from "./ultra-client.js";
 
@@ -24,6 +25,7 @@ const cookieManager = new CookieManager({ headed: process.env.DUCK_HEADED === "1
 
 const log = (...args: unknown[]) => console.log(new Date().toISOString(), ...args);
 const dnsReady = pinDuckHosts().catch((e) => log(`[dns] pin failed: ${errorText(e)}`));
+const proxyReady = startOutlineProxy().catch((e) => log(`[outline] start failed: ${errorText(e)}`));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function errorText(e: unknown): string {
   if (!(e instanceof Error)) return String(e);
@@ -177,6 +179,7 @@ async function executeEdit(job: Job, uploadPath: string, prompt: string, session
 
   try {
     await dnsReady;
+    await proxyReady;
     const webp = toWebp(uploadPath);
     if (webp.converted) convertedPath = webp.path;
     const bytes = readFileSync(webp.path);
@@ -593,6 +596,7 @@ const server = createServer(async (req, res) => {
         maxQueue: MAX_QUEUE,
         cookies: cookieManager.status(),
         dns: pinnedStatus(),
+        egress: outlineStatus(),
       });
       return;
     }

@@ -231,7 +231,7 @@ const STATUS_TIMEOUT_MS = Number(process.env.DUCK_STATUS_TIMEOUT_MS || 20000);
 const CHAT_TIMEOUT_MS = Number(process.env.DUCK_CHAT_TIMEOUT_MS || 180000);
 
 async function challenge(cookie: string) {
-  const htmlRes = await fetch(`${base}/`, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(HTML_TIMEOUT_MS) });
+  const htmlRes = await ultra(`${base}/`, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(HTML_TIMEOUT_MS) });
   if (!htmlRes.ok) throw new Error(`duck.ai html: ${htmlRes.status}`);
   const html = await htmlRes.text();
   const verTag = html.match(/data-version-tag="([^"]+)"/)?.[1] ?? "dev";
