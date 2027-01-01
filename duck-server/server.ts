@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CookieManager } from "./cookie-manager.js";
 import { pinDuckHosts, pinnedStatus } from "./dns-pin.js";
-import { outlineStatus, startOutlineProxy } from "./outline.js";
+import { outlineStatus, rotateOutlineProxy, startOutlineProxy } from "./outline.js";
 import { cleanupFile, saveUpload, toWebp } from "./media.js";
 import { duckChat, type ChatResult, type ChatState } from "./ultra-client.js";
 
@@ -282,6 +282,7 @@ async function executeEdit(job: Job, uploadPath: string, prompt: string, session
         break;
       }
       if (r.status === 429 || r.status >= 500) {
+        if (r.status === 429) await rotateOutlineProxy("429");
         if (attempt < MAX_ATTEMPTS) {
           pauseGlobal(Math.min(30000, 5000 * attempt));
           continue;

@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { connect } from "node:net";
 
 const PAGE = "https://www.vpnbook.com/freevpn/outline-vpn";
-const PREFERRED = (process.env.DUCK_OUTLINE_SERVER || "pl134.vpnbook.com,pl140.vpnbook.com,ca225.vpnbook.com")
+const PREFERRED = (process.env.DUCK_OUTLINE_SERVERS || "pl140.vpnbook.com,ca225.vpnbook.com,pl134.vpnbook.com")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
@@ -20,27 +20,31 @@ type Status = { enabled: boolean; active: boolean; server?: string; error?: stri
 
 let child: ChildProcess | undefined;
 let current: Key | undefined;
+let keys: Key[] = [];
+let keyIndex = 0;
 const status: Status = { enabled: false, active: false };
 
-async function fetchKey(): Promise<Key> {
+async function fetchKeys(): Promise<Key[]> {
   const res = await fetch(PAGE, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`vpnbook outline page: ${res.status}`);
   const html = await res.text();
-  const keys: Key[] = [];
+  const found: Key[] = [];
   for (const m of html.matchAll(/ss:\/\/([A-Za-z0-9+/=]+)@([A-Za-z0-9.-]+):(\d+)/g)) {
     try {
       const decoded = Buffer.from(m[1], "base64").toString("utf8");
       const i = decoded.indexOf(":");
       if (i <= 0) continue;
-      keys.push({ host: m[2], port: Number(m[3]), method: decoded.slice(0, i), password: decoded.slice(i + 1) });
+      found.push({ host: m[2], port: Number(m[3]), method: decoded.slice(0, i), password: decoded.slice(i + 1) });
     } catch {}
   }
+  const ordered: Key[] = [];
   for (const host of PREFERRED) {
-    const k = keys.find((x) => x.host === host);
-    if (k) return k;
+    const k = found.find((x) => x.host === host);
+    if (k) ordered.push(k);
   }
-  if (keys.length === 0) throw new Error("no outline key on page");
-  return keys[0];
+  for (const k of found) if (!ordered.some((x) => x.host === k.host)) ordered.push(k);
+  if (ordered.length === 0) throw new Error("no outline key on page");
+  return ordered;
 }
 
 function waitPort(port: number, ms: number): Promise<void> {
@@ -92,7 +96,7 @@ async function startSingBox(key: Key) {
       child = undefined;
       status.active = false;
       console.log(new Date().toISOString(), `[outline] sing-box exited ${code}`);
-      if (status.enabled) setTimeout(() => refresh("exit"), 1500).unref();
+      if (status.enabled) setTimeout(() => void refresh("exit"), 1500).unref();
     }
   });
   await waitPort(PORT, 8000);
@@ -104,12 +108,13 @@ async function startSingBox(key: Key) {
 }
 
 let refreshing: Promise<void> | undefined;
-function refresh(reason: string) {
-  if (refreshing) return;
+function refresh(reason: string, force = false): Promise<void> {
+  if (refreshing) return refreshing;
   refreshing = (async () => {
     try {
-      const key = await fetchKey();
-      if (child && current && key.host === current.host && key.password === current.password) return;
+      if (keys.length === 0) keys = await fetchKeys();
+      const key = keys[keyIndex % keys.length];
+      if (!force && child && current && key.host === current.host && key.password === current.password) return;
       console.log(new Date().toISOString(), `[outline] starting ${key.host} (${reason})`);
       await startSingBox(key);
     } catch (e) {
@@ -123,25 +128,35 @@ function refresh(reason: string) {
   return refreshing;
 }
 
+export async function rotateOutlineProxy(reason: string): Promise<void> {
+  if (!status.enabled || !status.active) return;
+  keyIndex = (keyIndex + 1) % Math.max(keys.length, 1);
+  await refresh(reason, true);
+}
+
 export async function startOutlineProxy(): Promise<void> {
-  if (process.env.DUCK_EGRESS === "direct" || process.env.DUCK_OUTLINE === "0") {
+  if (process.env.DUCK_EGRESS !== "outline") {
     status.enabled = false;
     return;
   }
   status.enabled = true;
-  try {
-    await refresh("start");
-    if (status.active) {
-      console.log(new Date().toISOString(), `[outline] egress via ${current?.host} ${PROXY_URL}`);
-      const timer = setInterval(() => {
-        if (status.enabled) void refresh("periodic");
-      }, REFRESH_MS);
-      timer.unref();
-    } else {
-      console.log(new Date().toISOString(), `[outline] unavailable, using direct egress (${status.error})`);
-    }
-  } catch (e) {
-    status.error = e instanceof Error ? e.message : String(e);
+  await refresh("start");
+  if (status.active) {
+    console.log(new Date().toISOString(), `[outline] egress via ${current?.host} ${PROXY_URL}`);
+    const timer = setInterval(() => {
+      if (status.enabled) {
+        void fetchKeys()
+          .then((fresh) => {
+            const next = fresh[keyIndex % fresh.length];
+            const old = keys[keyIndex % keys.length];
+            keys = fresh;
+            if (!old || next.password !== old.password || next.host !== old.host) void refresh("periodic", true);
+          })
+          .catch((e) => console.log(new Date().toISOString(), `[outline] key refresh failed: ${e.message}`));
+      }
+    }, REFRESH_MS);
+    timer.unref();
+  } else {
     console.log(new Date().toISOString(), `[outline] unavailable, using direct egress (${status.error})`);
   }
 }
