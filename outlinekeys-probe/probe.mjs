@@ -11,7 +11,7 @@ const TARGETS = [
   {label:"US",host:"169.197.141.84",port:443},
 ];
 
-function viaProxy(targetUrl, outboundTag, timeoutMs=15000) {
+function viaProxy(targetUrl, outboundTag, timeoutMs=8000) {
   return new Promise((resolve)=>{
     const t0=Date.now();
     const target=new URL(targetUrl);
@@ -25,8 +25,8 @@ function viaProxy(targetUrl, outboundTag, timeoutMs=15000) {
         ts.write(`GET ${target.pathname}${target.search} HTTP/1.1\r\nHost: ${target.host}\r\nUser-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36\r\nAccept: */*\r\nX-VQD-Accept: 1\r\nReferer: https://duck.ai/\r\nConnection: close\r\n\r\n`);
       });
       let first=true,status=0,body="";
-      ts.on("data",d=>{if(first){first=false;const m=d.toString().split("\r\n")[0].match(/HTTP\/\d\.\d (\d+)/);status=m?Number(m[1]):0;}if(body.length<600)body+=d.toString();});
-      const settle=()=>finish({ok:status>0&&status<500,status,body:body.slice(body.indexOf("\r\n\r\n")+4,body.indexOf("\r\n\r\n")+200)});
+      ts.on("data",d=>{if(first){first=false;const m=d.toString().split("\r\n")[0].match(/HTTP\/\d\.\d (\d+)/);status=m?Number(m[1]):0;}if(body.length<400)body+=d.toString();});
+      const settle=()=>finish({ok:status>0&&status<500,status,body:body.slice(body.indexOf("\r\n\r\n")+4,body.indexOf("\r\n\r\n")+120)});
       ts.on("end",settle);ts.on("close",settle);
       ts.on("error",e=>finish({ok:status>0&&status<500,status,error:e.message}));
       setTimeout(()=>{ts.destroy();finish({ok:false,status,error:"timeout"});},timeoutMs);
@@ -38,12 +38,7 @@ function viaProxy(targetUrl, outboundTag, timeoutMs=15000) {
 }
 
 async function testAll() {
-  const results=[];
-  for(const t of TARGETS){
-    const r=await viaProxy("https://duckduckgo.com/duckchat/v1/status",t.label);
-    results.push({label:t.label,...r});
-  }
-  return results;
+  return Promise.all(TARGETS.map(t => viaProxy("https://duckduckgo.com/duckchat/v1/status", t.label)));
 }
 
 const server=createServer(async(req,res)=>{
