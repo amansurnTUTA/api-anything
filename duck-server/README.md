@@ -179,6 +179,9 @@ Send either:
 | `DUCK_COOKIES_JSON` | unset | cookie JSON (array, or base64 of it) used when the disk copy is missing, e.g. after a restart on an ephemeral disk |
 | `DUCK_HEADED` | unset | `1` shows browser during cookie capture |
 | `DUCK_CHAT_TIMEOUT_MS` | `180000` | per-request Duck.ai timeout |
+| `DUCK_DNS_PIN` | on when `RENDER=true` | pin `duck.ai`/`duckduckgo.com` to a reachable edge IP in `/etc/hosts` (DoH + probe at startup); `0` disables, `1` forces |
+| `DUCK_PIN_IP` | unset | extra candidate IP tried first for the DNS pin |
+| `DUCK_BASE` | `https://duck.ai` | override upstream base URL |
 | `API_ANYTHING_TLS` | `TLS_CHROME_122` | TLS profile for ultra transport |
 | `API_ANYTHING_BROWSER` | Chrome | browser used for cookie capture |
 

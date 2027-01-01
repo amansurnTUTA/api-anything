@@ -6,6 +6,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CookieManager } from "./cookie-manager.js";
+import { pinDuckHosts, pinnedStatus } from "./dns-pin.js";
 import { cleanupFile, saveUpload, toWebp } from "./media.js";
 import { duckChat, type ChatResult, type ChatState } from "./ultra-client.js";
 
@@ -22,6 +23,7 @@ const JOB_TTL_MS = Number(process.env.JOB_TTL_MS || 15 * 60 * 1000);
 const cookieManager = new CookieManager({ headed: process.env.DUCK_HEADED === "1" });
 
 const log = (...args: unknown[]) => console.log(new Date().toISOString(), ...args);
+const dnsReady = pinDuckHosts().catch((e) => log(`[dns] pin failed: ${errorText(e)}`));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function errorText(e: unknown): string {
   if (!(e instanceof Error)) return String(e);
@@ -174,6 +176,7 @@ async function executeEdit(job: Job, uploadPath: string, prompt: string, session
   };
 
   try {
+    await dnsReady;
     const webp = toWebp(uploadPath);
     if (webp.converted) convertedPath = webp.path;
     const bytes = readFileSync(webp.path);
@@ -213,18 +216,18 @@ async function executeEdit(job: Job, uploadPath: string, prompt: string, session
         log(`[job ${job.id}] attempt ${attempt}/${MAX_ATTEMPTS} error ${elapsed}s: ${msg}`);
         if (msg.includes("ERR_BN_LIMIT")) {
           if (await tryRefresh("ERR_BN_LIMIT")) {
-            pauseGlobal(1500);
+            pauseGlobal(3000);
             continue;
           }
         } else if (msg.includes("no challenge") || msg.includes("ERR_CHALLENGE") || msg.includes("duck.ai html: 418")) {
           challengeFailures++;
           if (challengeFailures >= 2 && (await tryRefresh("challenge failed"))) {
-            pauseGlobal(800);
+            pauseGlobal(2000);
             continue;
           }
         }
         if (attempt < MAX_ATTEMPTS) {
-          pauseGlobal(Math.min(10000, 1500 * attempt));
+          pauseGlobal(Math.min(30000, 5000 * attempt));
           continue;
         }
         break;
@@ -254,11 +257,11 @@ async function executeEdit(job: Job, uploadPath: string, prompt: string, session
 
       if (r.status === 418 && kind === "ERR_BN_LIMIT") {
         if (await tryRefresh("ERR_BN_LIMIT")) {
-          pauseGlobal(1500);
+          pauseGlobal(3000);
           continue;
         }
         if (attempt < MAX_ATTEMPTS) {
-          pauseGlobal(Math.min(15000, 3000 * attempt));
+          pauseGlobal(Math.min(30000, 6000 * attempt));
           continue;
         }
         break;
@@ -266,18 +269,18 @@ async function executeEdit(job: Job, uploadPath: string, prompt: string, session
       if (r.status === 418 || kind === "ERR_CHALLENGE") {
         challengeFailures++;
         if (challengeFailures >= 2 && (await tryRefresh("challenge failed"))) {
-          pauseGlobal(800);
+          pauseGlobal(2000);
           continue;
         }
         if (attempt < MAX_ATTEMPTS) {
-          pauseGlobal(Math.min(10000, 1000 * attempt));
+          pauseGlobal(Math.min(20000, 3000 * attempt));
           continue;
         }
         break;
       }
       if (r.status === 429 || r.status >= 500) {
         if (attempt < MAX_ATTEMPTS) {
-          pauseGlobal(Math.min(15000, 2000 * attempt));
+          pauseGlobal(Math.min(30000, 5000 * attempt));
           continue;
         }
         break;
@@ -589,6 +592,7 @@ const server = createServer(async (req, res) => {
         concurrency: CONCURRENCY,
         maxQueue: MAX_QUEUE,
         cookies: cookieManager.status(),
+        dns: pinnedStatus(),
       });
       return;
     }
