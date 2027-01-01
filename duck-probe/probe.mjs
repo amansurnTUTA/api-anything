@@ -26,6 +26,6 @@ const server = createServer(async (req, res) => {
   const ddgBody = ddg.body;
   delete ddg.body;
   res.writeHead(200, { "content-type": "application/json" });
-  res.end(JSON.stringify({ region: REGION, ip, duck: { ...duck, body: duck.body.slice(0, 60) }, ddg: { ...ddg, body: ddgBody } }));
+  res.end(JSON.stringify({ region: REGION, ip, duck: { ...duck, body: (duck.body || "").slice(0, 60) }, ddg: { ...ddg, body: ddgBody || "" } }));
 });
 server.listen(process.env.PORT || 10000, "0.0.0.0", () => console.log("probe listening on", process.env.PORT || 10000));
