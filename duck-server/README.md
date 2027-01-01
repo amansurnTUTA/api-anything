@@ -176,6 +176,7 @@ Send either:
 | `API_KEY` | unset | optional bearer/API-key auth |
 | `DUCK_DATA_DIR` | `duck-server/data` | runtime data directory |
 | `DUCK_COOKIES` | `$DUCK_DATA_DIR/cookies.json` | cookie JSON file |
+| `DUCK_COOKIES_JSON` | unset | cookie JSON (array, or base64 of it) used when the disk copy is missing, e.g. after a restart on an ephemeral disk |
 | `DUCK_HEADED` | unset | `1` shows browser during cookie capture |
 | `DUCK_CHAT_TIMEOUT_MS` | `180000` | per-request Duck.ai timeout |
 | `API_ANYTHING_TLS` | `TLS_CHROME_122` | TLS profile for ultra transport |
@@ -186,6 +187,6 @@ Send either:
 - Run from the repo root (or deploy the repo including `src/` and `duck-server/`); the folder imports `../src/transport.ts` and `../src/browser.ts`.
 - Jobs are in-memory. A restart loses queued/finished jobs, but cookies are persisted under `data/`.
 - Keep `data/` private and gitignored; it contains session cookies. Do not commit it.
-- First request after a cold start with no cookies launches Playwright to capture them and may take extra seconds.
+- Experiment cookies are optional: a job runs with no cookies and Playwright capture is only attempted when Duck.ai asks for a refresh, so a cold free instance still edits images.
 - Duck.ai rate limits are tied to the egress IP/cookie jar. Start at `MAX_CONCURRENCY=2`; if you see `418 ERR_BN_LIMIT`, reduce concurrency or add more egress IPs rather than raising it.
 - For multi-instance hosting, use one cookie jar/egress per instance and an external queue/object store instead of sharing `data/` files.

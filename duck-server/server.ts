@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CookieManager, type StoredCookie } from "./cookie-manager.js";
+import { CookieManager } from "./cookie-manager.js";
 import { cleanupFile, saveUpload, toWebp } from "./media.js";
 import { duckChat, type ChatResult, type ChatState } from "./ultra-client.js";
 
@@ -187,18 +187,10 @@ async function executeEdit(job: Job, uploadPath: string, prompt: string, session
       job.attempts = attempt;
       const t0 = Date.now();
 
-      let cookies: StoredCookie[];
-      try {
-        cookies = await cookieManager.get();
-      } catch (e) {
-        lastFailure = e instanceof Error ? e.message : String(e);
-        log(`[job ${job.id}] cookie error attempt ${attempt}: ${lastFailure}`);
-        if (attempt < MAX_ATTEMPTS) {
-          pauseGlobal(1000 * attempt);
-          continue;
-        }
-        break;
-      }
+      // Experiment cookies are optional; chat works without them, so never fail a job
+      // because a browser capture is unavailable on a cold free instance.
+      const cookies = cookieManager.cached();
+      if (cookies.length === 0) log(`[job ${job.id}] no cached cookies; continuing without`);
 
       let r: ChatResult;
       try {

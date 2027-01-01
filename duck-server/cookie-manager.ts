@@ -59,7 +59,23 @@ export class CookieManager {
     }
   }
 
-  async get(): Promise<StoredCookie[]> {
+  // Seed from env (DUCK_COOKIES_JSON, JSON array or base64 JSON) so restarts on an
+  // ephemeral disk do not lose the last captured cookies.
+  private readEnv(): StoredCookie[] {
+    const raw = process.env.DUCK_COOKIES_JSON?.trim();
+    if (!raw) return [];
+    try {
+      const text = raw.startsWith("[") ? raw : Buffer.from(raw, "base64").toString("utf8");
+      const parsed = JSON.parse(text) as unknown;
+      if (!Array.isArray(parsed)) return [];
+      return this.filterValid(parsed as StoredCookie[]);
+    } catch {
+      return [];
+    }
+  }
+
+  /** Usable cookies known now (memory, disk, or env seed); never launches a browser. */
+  cached(): StoredCookie[] {
     const current = this.filterValid(this.cookies);
     if (this.usable(current)) {
       this.cookies = current;
@@ -71,9 +87,23 @@ export class CookieManager {
       if (this.usable(disk)) {
         this.cookies = disk;
         this.loaded = true;
+        this.lastRefreshAt = Date.now();
         return disk;
       }
+      const seed = this.readEnv();
+      if (this.usable(seed)) {
+        this.cookies = seed;
+        this.loaded = true;
+        this.lastRefreshAt = Date.now();
+        return seed;
+      }
     }
+    return [];
+  }
+
+  async get(): Promise<StoredCookie[]> {
+    const known = this.cached();
+    if (known.length > 0) return known;
     return this.refresh("missing");
   }
 
@@ -106,13 +136,20 @@ export class CookieManager {
       });
       try {
         const page = await ctx.newPage();
-        await page.goto("https://duck.ai/", { waitUntil: "domcontentloaded", timeout: 45000 });
-        await page.waitForTimeout(2500);
-        let raw = await ctx.cookies();
+        const poll = async (ms: number) => {
+          const end = Date.now() + ms;
+          let cs = await ctx.cookies();
+          while (!cs.some((c) => c.name.startsWith("duckai_experiment_") && c.value) && Date.now() < end) {
+            await page.waitForTimeout(1000);
+            cs = await ctx.cookies();
+          }
+          return cs;
+        };
+        await page.goto("https://duck.ai/", { waitUntil: "commit", timeout: 90000 });
+        let raw = await poll(25000);
         if (!raw.some((c) => c.name.startsWith("duckai_experiment_") && c.value)) {
-          await page.reload({ waitUntil: "domcontentloaded", timeout: 45000 }).catch(() => {});
-          await page.waitForTimeout(2500);
-          raw = await ctx.cookies();
+          await page.reload({ waitUntil: "commit", timeout: 60000 }).catch(() => {});
+          raw = await poll(25000);
         }
         const kept: StoredCookie[] = raw
           .filter((c) => (c.domain ?? "").includes("duck.ai"))
