@@ -540,7 +540,10 @@ const server = createServer(async (req, res) => {
                 servername: pin.host,
                 path: pin.path,
                 timeout: 12000,
-                lookup: ((_h: string, _o: unknown, cb: (e: null, a: string, f: number) => void) => cb(null, pin.ip, 4)) as never,
+                lookup: ((_h: string, o: { all?: boolean }, cb: (e: null, a: unknown, f?: number) => void) => {
+                  if (o && o.all) cb(null, [{ address: pin.ip, family: 4 }]);
+                  else cb(null, pin.ip, 4);
+                }) as never,
               },
               (r) => {
                 r.resume();
