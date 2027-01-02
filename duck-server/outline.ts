@@ -66,6 +66,15 @@ function waitPort(port: number, ms: number): Promise<void> {
   });
 }
 
+function customKey(): Key | undefined {
+  const host = process.env.DUCK_CUSTOM_SS_HOST;
+  const port = Number(process.env.DUCK_CUSTOM_SS_PORT);
+  const method = process.env.DUCK_CUSTOM_SS_METHOD;
+  const password = process.env.DUCK_CUSTOM_SS_PASSWORD;
+  if (!host || !port || !method || !password) return undefined;
+  return { host, port, method, password };
+}
+
 async function startSingBox(key: Key) {
   child?.kill();
   child = undefined;
@@ -140,6 +149,15 @@ export async function startOutlineProxy(): Promise<void> {
     return;
   }
   status.enabled = true;
+  const custom = customKey();
+  if (custom) {
+    keys = [custom];
+    keyIndex = 0;
+    await refresh("custom");
+    if (status.active) console.log(new Date().toISOString(), `[outline] egress via custom ${custom.host} ${PROXY_URL}`);
+    else console.log(new Date().toISOString(), `[outline] custom unavailable, using direct egress (${status.error})`);
+    return;
+  }
   await refresh("start");
   if (status.active) {
     console.log(new Date().toISOString(), `[outline] egress via ${current?.host} ${PROXY_URL}`);
